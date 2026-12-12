@@ -20,8 +20,8 @@ def setup_logging():
 
     file_handler = RotatingFileHandler(
         os.path.join(LOG_DIR, "finassist.log"),
-        maxBytes=5_000_000,   # 5 MB per file
-        backupCount=3,        # keep 3 old files
+        maxBytes=5_000_000,  # 5 MB per file
+        backupCount=3,       # keep 3 old files
         encoding="utf-8",
     )
     file_handler.setFormatter(fmt)
