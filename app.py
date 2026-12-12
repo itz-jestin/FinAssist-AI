@@ -1,133 +1,37 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from services.router_agent import run_router, ERROR_MSG
-import uuid
-import asyncio
+import logging
 import os
-import json
-
-app = FastAPI()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-chat_history_lock = asyncio.Lock()
+from logging.handlers import RotatingFileHandler
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TICKETS_PATH = os.path.join(BASE_DIR, "data/tickets.json")
-CHAT_HIST_PATH = os.path.join(BASE_DIR, "data/chat_history.json")
+LOG_DIR = os.path.join(BASE_DIR, "logs")
 
 
-class UserRequest(BaseModel):
-    user_id: str = "user_a"
-    session_verified: bool = True
+def setup_logging():
+    os.makedirs(LOG_DIR, exist_ok=True)
+    level = os.getenv("LOG_LEVEL", "INFO").upper()
 
+    fmt = logging.Formatter(
+        "%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
 
-class TicketUpdate(BaseModel):
-    status: str
-    resolution_notes: str | None = None
+    console = logging.StreamHandler()
+    console.setFormatter(fmt)
 
+    file_handler = RotatingFileHandler(
+        os.path.join(LOG_DIR, "finassist.log"),
+        maxBytes=5_000_000,  # 5 MB per file
+        backupCount=3,       # keep 3 old files
+        encoding="utf-8",
+    )
+    file_handler.setFormatter(fmt)
 
-class AskRequest(BaseModel):
-    question: str
-    session_id: str
+    root = logging.getLogger()
+    root.setLevel(level)
+    root.handlers.clear()
+    root.addHandler(console)
+    root.addHandler(file_handler)
 
-
-class LogoutRequest(BaseModel):
-    session_id: str
-
-
-sessions = {}  # session_id -> {"user_id": ..., "session_verified": ...}
-
-
-@app.post("/verify")
-def verify_user(data: UserRequest):
-    session_id = str(uuid.uuid4())
-    sessions[session_id] = {
-        "user_id": data.user_id,
-        "session_verified": data.session_verified,
-    }
-    return {"session_id": session_id}
-
-
-@app.post("/ask")
-async def ask(data: AskRequest):
-    session = sessions.get(data.session_id)
-    if not session:
-        raise HTTPException(status_code=401, detail="Invalid or expired session. Please log in again.")
-
-    async with chat_history_lock:
-        with open(CHAT_HIST_PATH, "r") as f:
-            chat_hist = json.load(f)
-        session_history = chat_hist.get(data.session_id, [])[-6:]
-
-    async def event_generator():
-        async for event in run_router(
-            data.question, session["user_id"], session["session_verified"], session_history
-        ):
-            yield json.dumps(event) + "\n"
-
-            if event["type"] == "done" and event["answer"] != ERROR_MSG:
-                async with chat_history_lock:
-                    with open(CHAT_HIST_PATH, "r") as f:
-                        hist = json.load(f)
-                    hist.setdefault(data.session_id, []).extend([
-                        {"role": "user", "content": data.question},
-                        {"role": "assistant", "content": event["answer"]},
-                    ])
-                    with open(CHAT_HIST_PATH, "w") as f:
-                        json.dump(hist, f, indent=2)
-
-    return StreamingResponse(event_generator(), media_type="application/x-ndjson")
-
-
-@app.get("/tickets")
-def get_tickets():
-    with open(TICKETS_PATH) as f:
-        return json.load(f)
-
-
-@app.patch("/tickets/{ticket_id}")
-def update_ticket(ticket_id: str, update: TicketUpdate):
-    with open(TICKETS_PATH) as f:
-        lst = json.load(f)
-    updated_ticket = None
-    for item in lst:
-        if item["ticket_id"] == ticket_id:
-            item["status"] = update.status
-            item["resolution_notes"] = update.resolution_notes
-            updated_ticket = item
-            break
-    if updated_ticket is None:
-        raise HTTPException(status_code=404, detail="Ticket not found")
-    with open(TICKETS_PATH, "w") as f:
-        json.dump(lst, f, indent=2)
-    return updated_ticket
-
-
-@app.post("/logout")
-async def logout_page(data: LogoutRequest):
-    sessions.pop(data.session_id, None)
-    async with chat_history_lock:
-        helper_function(data.session_id, CHAT_HIST_PATH)
-    return {"message": "Session removed successfully."}
-
-
-@app.post("/hello")
-def hello():
-    return {"message": "Hello, world!"}
-
-
-def helper_function(session_id, path):
-    with open(path, "r") as f:
-        history = json.load(f)
-    history.pop(session_id, None)
-    with open(path, "w") as f:
-        json.dump(history, f, indent=2)
+    # Hide noisy library logs unless they are warnings/errors
+    for noisy in ("httpx", "httpcore", "openai", "chromadb", "urllib3"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
