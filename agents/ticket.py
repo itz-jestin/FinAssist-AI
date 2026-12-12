@@ -1,8 +1,10 @@
 from openai import OpenAI
 from dotenv import load_dotenv
+from sqlalchemy import select
 import os
-import json
-from datetime import datetime , timezone
+import logging
+
+from db import SessionLocal, Ticket, utcnow
 
 loaded_env = load_dotenv(".env")
 client = OpenAI(
@@ -10,49 +12,57 @@ client = OpenAI(
     base_url=os.getenv("BASE_URL")
 )
 
+logger = logging.getLogger(__name__)
 
-TICKET_FILE = "data/tickets.json"
+OPEN_STATUSES = ("pending", "in_progress")
 
-def load_tickets():
-    if not os.path.exists(TICKET_FILE):
-        return []
-    with open(TICKET_FILE, "r") as f:
-        return json.load(f)
 
-def save_tickets(tickets):
-    with open(TICKET_FILE, "w") as f:
-        json.dump(tickets, f, indent=2)
+def _next_ticket_id(db) -> str:
+    """TCK-0001, TCK-0002, ... based on the highest number already used."""
+    ids = db.scalars(select(Ticket.ticket_id)).all()
+    numbers = [
+        int(t.split("-")[1])
+        for t in ids
+        if t.startswith("TCK-") and t.split("-")[1].isdigit()
+    ]
+    return f"TCK-{max(numbers, default=0) + 1:04d}"
+
 
 def escalate_to_human(query, reason, user_id=None, conversation_context=None):
-    tickets = load_tickets()
+    with SessionLocal() as db:
+        existing = db.scalars(
+            select(Ticket).where(
+                Ticket.user_id == user_id,
+                Ticket.reason == reason,
+                Ticket.status.in_(OPEN_STATUSES),
+            )
+        ).first()
+        if existing:
+            logger.info("Open ticket already exists | user=%s | ticket=%s", user_id, existing.ticket_id)
+            return f"You already have an open ticket for this ({existing.ticket_id}). A human agent will follow up."
 
-    for ticket in tickets:
-        if(
-            ticket["user_id"]== user_id
-            and ticket["reason"]==reason
-            and ticket ["status"] in ("pending","in_progress")):
-            return f"You already have an open ticket for this ({ticket['ticket_id']}). A human agent will follow up."
-        
-    ticket_no = len(tickets) + 1
-    now = datetime.now(timezone.utc).isoformat()
+        now = utcnow()
+        new_ticket = Ticket(
+            ticket_id=_next_ticket_id(db),
+            user_id=user_id,
+            query=query,
+            reason=reason,
+            status="pending",
+            created_at=now,
+            conversation_context=format_conversation_context(conversation_context or []),
+            priority="medium",
+            resolved_by=None,
+            resolution_notes=None,
+            category=reason,
+            updated_at=now,
+        )
+        db.add(new_ticket)
+        db.commit()
+        ticket_id = new_ticket.ticket_id
 
-    new_ticket = {
-      "ticket_id": f"TCK-{ticket_no:04d}",
-      "user_id": user_id,
-      "query": query,
-      "reason": reason,
-      "status": "pending",
-      "created_at": now,
-      "conversation_context": format_conversation_context(conversation_context or []),
-      "priority": "medium",
-      "resolved_by": None,
-      "resolution_notes": None,
-      "category": reason,
-      "updated_at": now
-    }
-    tickets.append(new_ticket)
-    save_tickets(tickets)
-    return f"Escalated to human support (ticket #{new_ticket['ticket_id']})"
+    logger.info("Ticket created | user=%s | ticket=%s | reason=%s", user_id, ticket_id, reason)
+    return f"Escalated to human support (ticket #{ticket_id})"
+
 
 def format_conversation_context(messages):
     formatted = []
