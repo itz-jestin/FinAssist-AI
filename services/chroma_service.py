@@ -3,8 +3,8 @@ import chromadb
 from chromadb.config import Settings
 from services.chunking_service import extract_pdf_text, split, split_qa_pairs
 
-
-CHROMA_PATH = "./chroma_db"
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHROMA_PATH = os.path.join(BASE_DIR, "chroma_db")
 file_path = "E:\\FinAssistAI\\files\\FinAssist_Customer_Policies_and_FAQ_Demo.pdf"
 
 client = chromadb.PersistentClient(
