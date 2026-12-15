@@ -1,8 +1,8 @@
 import { useState } from "react";
 import Login from "./components/Login";
 import UserView from "./components/UserView";
-import AdminPanel from "./components/AdminPanel";
 import { logoutPage } from "./api";
+import "./App.css";
 
 function App() {
   const [sessionId, setSessionId] = useState(null);
@@ -19,60 +19,24 @@ function App() {
   }
 
   async function handleLogout() {
-  if (sessionId) {
-    await logoutPage(sessionId);
+    if (sessionId) {
+      try {
+        await logoutPage(sessionId);
+      } catch (err) {
+        console.error("logout failed:", err);
+      }
+    }
+    setSessionId(null);
+    setCurrentUser(null);
+    setIsAdmin(false);
   }
 
-  setSessionId(null);
-  setCurrentUser(null);
-  setIsAdmin(false);
-}
-
-  if (isAdmin) {
-    return <AdminPanel onLogout={handleLogout} />;
+  if (!sessionId && !isAdmin) {
+    return <Login onLogin={handleLoginSuccess} onAdminLogin={handleAdminLogin} />;
   }
 
   return (
-    <div style={{ fontFamily: "sans-serif", minHeight: "100vh", backgroundColor: "#F5F6FA" }}>
-      <div
-        style={{
-          backgroundColor: "#1E2A5A",
-          color: "#fff",
-          padding: "14px 24px",
-          fontWeight: 700,
-          fontSize: "18px",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-      >
-        <span>FinAssist</span>
-        {sessionId && (
-          <button
-            onClick={handleLogout}
-            style={{
-              backgroundColor: "transparent",
-              color: "#fff",
-              border: "1px solid rgba(255,255,255,0.4)",
-              borderRadius: "6px",
-              padding: "6px 14px",
-              fontSize: "13px",
-              cursor: "pointer",
-            }}
-          >
-            Logout
-          </button>
-        )}
-      </div>
-
-      <div style={{ padding: "20px" }}>
-        {!sessionId ? (
-          <Login onLogin={handleLoginSuccess} onAdminLogin={handleAdminLogin} />
-        ) : (
-          <UserView sessionId={sessionId} currentUser={currentUser} />
-        )}
-      </div>
-    </div>
+    <UserView sessionId={sessionId} currentUser={currentUser} isAdmin={isAdmin} onLogout={handleLogout} />
   );
 }
 

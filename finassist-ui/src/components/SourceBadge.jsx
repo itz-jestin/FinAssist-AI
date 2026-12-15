@@ -1,29 +1,21 @@
-const TOOL_LABELS = {
-  use_rag: { emoji: "📄", label: "Policy Search" },
-  run_account_agent: { emoji: "💰", label: "Account Data" },
-  escalate_to_human: { emoji: "🚨", label: "Escalated" },
+import { FileIcon, WalletIcon, PersonIcon } from "./Icons";
+
+// Small tag under an answer showing which agent/tool produced it.
+export const TOOL_LABELS = {
+  use_rag: { Icon: FileIcon, label: "Policy search" },
+  run_account_agent: { Icon: WalletIcon, label: "Account data" },
+  escalate_to_human: { Icon: PersonIcon, label: "Human support" },
 };
 
 function SourceBadge({ toolName }) {
   const badge = TOOL_LABELS[toolName];
   if (!badge) return null;
+  const { Icon, label } = badge;
 
   return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "4px",
-        backgroundColor: "#E6F4EA",
-        color: "#1E7B34",
-        fontSize: "12px",
-        fontWeight: 600,
-        padding: "2px 10px",
-        borderRadius: "999px",
-        marginTop: "6px",
-      }}
-    >
-      {badge.emoji} {badge.label}
+    <span className="source-badge">
+      <Icon size={13} />
+      {label}
     </span>
   );
 }

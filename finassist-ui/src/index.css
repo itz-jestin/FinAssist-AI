@@ -1,26 +1,69 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500&display=swap");
+
 :root {
   color-scheme: light;
-  zoom: 1.10;
+
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --border: #e4e8ef;
+  --border-strong: #d5dbe5;
+  --hover: #e9edf2;
+
+  --text: #0f1b3d;
+  --text-2: #4a5672;
+  --muted: #5b6680;
+
+  --green: #0a7f5c;
+  --green-dark: #06654a;
+  --green-soft: #e3f6ee;
+  --amber: #8a5300;
+  --amber-soft: #fff1dc;
+  --blue: #2346a8;
+  --blue-soft: #e8effe;
+  --red: #b42318;
+
+  --user-bubble: #eef2f6;
+
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-head: "Plus Jakarta Sans", var(--font);
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
 * {
   box-sizing: border-box;
 }
 
-body {
-  margin: 0;
-  text-align: left;
-  background-color: #F5F6FA;
-  color: #1a1a1a;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+html,
+body,
+#root {
+  height: 100%;
 }
 
-input, select, textarea, button {
-  font-family: inherit;
-  background-color: #fff;
-  color: #1a1a1a;
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
 }
 
 button {
-  font-family: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(10, 127, 92, 0.35);
+  outline-offset: 2px;
 }

@@ -1,91 +1,102 @@
 import { useState } from "react";
 import ChatWindow from "./ChatWindow";
 import TicketsPanel from "./TicketsPanel";
+import AdminPanel from "./AdminPanel";
 import Logo from "./Logo";
+import { ChatIcon, TicketIcon, PlusIcon, LogoutIcon, ShieldIcon } from "./Icons";
 
-function UserView({ sessionId, currentUser }) {
-  const [activeTab, setActiveTab] = useState("chat"); // "chat" | "tickets"
+const USERS = {
+  user_a: { name: "User A", initial: "A", status: "Verified", tone: "green" },
+  user_b: { name: "User B", initial: "B", status: "Not verified", tone: "amber" },
+};
+
+// App layout after sign-in: sidebar on the left, the chosen section on the right.
+function UserView({ sessionId, currentUser, isAdmin, onLogout }) {
+  const [activeTab, setActiveTab] = useState(isAdmin ? "tickets" : "chat");
   const [ticketRefreshKey, setTicketRefreshKey] = useState(0);
+  const [chatKey, setChatKey] = useState(0);
 
-  function triggerTicketRefresh() {
-    setTicketRefreshKey((k) => k + 1);
+  const user = USERS[currentUser];
+
+  function newChat() {
+    setChatKey((k) => k + 1);
+    setActiveTab("chat");
   }
 
   return (
-    <div style={{ display: "flex", gap: "20px", height: "80vh" }}>
-      <div
-        style={{
-          width: "210px",
-          background: "#fff",
-          borderRadius: "18px",
-          border: "1px solid #E5E7EB",
-          boxShadow: "0 10px 30px rgba(74,108,247,0.08)",
-          padding: "18px 12px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "6px",
-          height: "fit-content",
-        }}
-      >
-        <div style={{ padding: "0 8px 12px", borderBottom: "1px solid #F0F1F7", marginBottom: "8px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <Logo size={28} rounded={false} />
-            <div
-              style={{
-                fontWeight: 800,
-                fontSize: "18px",
-                background: "linear-gradient(135deg, #4A6CF7, #7B5CF5)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-              }}
-            >
-              FinAssist
-            </div>
-          </div>
-          {currentUser && (
-            <div style={{ fontSize: "12px", color: "#888", marginTop: "4px" }}>Signed in as {currentUser}</div>
-          )}
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="sidebar-logo">
+          <Logo size={30} />
         </div>
 
-        <NavItem label="Chat" icon="💬" active={activeTab === "chat"} onClick={() => setActiveTab("chat")} />
-        <NavItem label="Tickets" icon="🎫" active={activeTab === "tickets"} onClick={() => setActiveTab("tickets")} />
-      </div>
-
-      <div style={{ flex: 1, minWidth: 0 }}>
-        {activeTab === "chat" ? (
-          <ChatWindow sessionId={sessionId} currentUser={currentUser} onMessageSent={triggerTicketRefresh} />
-        ) : (
-          <TicketsPanel refreshKey={ticketRefreshKey} currentUser={currentUser} />
+        {!isAdmin && (
+          <button type="button" className="new-chat" onClick={newChat}>
+            <PlusIcon size={18} />
+            <span>New chat</span>
+          </button>
         )}
-      </div>
-    </div>
-  );
-}
 
-function NavItem({ label, icon, active, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "10px",
-        padding: "11px 14px",
-        borderRadius: "10px",
-        border: "none",
-        background: active ? "linear-gradient(135deg, #4A6CF7, #7B5CF5)" : "transparent",
-        color: active ? "#fff" : "#444",
-        fontWeight: active ? 700 : 500,
-        fontSize: "14px",
-        cursor: "pointer",
-        textAlign: "left",
-        boxShadow: active ? "0 4px 12px rgba(74,108,247,0.3)" : "none",
-        transition: "all .15s ease",
-      }}
-    >
-      <span>{icon}</span>
-      <span>{label}</span>
-    </button>
+        <nav className="nav" aria-label="Sections">
+          {!isAdmin && (
+            <button
+              type="button"
+              className={activeTab === "chat" ? "nav-item nav-active" : "nav-item"}
+              aria-current={activeTab === "chat" ? "page" : undefined}
+              onClick={() => setActiveTab("chat")}
+            >
+              <ChatIcon size={19} />
+              <span>Assistant</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={activeTab === "tickets" ? "nav-item nav-active" : "nav-item"}
+            aria-current={activeTab === "tickets" ? "page" : undefined}
+            onClick={() => setActiveTab("tickets")}
+          >
+            <TicketIcon size={19} />
+            <span>{isAdmin ? "All tickets" : "Tickets"}</span>
+          </button>
+        </nav>
+
+        <div className="sidebar-spacer" />
+
+        <div className="user-card">
+          {isAdmin ? (
+            <span className="avatar avatar-blue">
+              <ShieldIcon size={18} />
+            </span>
+          ) : (
+            <span className={`avatar avatar-${user?.tone || "green"}`}>{user?.initial || "?"}</span>
+          )}
+          <span className="user-card-text">
+            <span className="user-card-name">{isAdmin ? "Admin" : user?.name || currentUser}</span>
+            <span className={`user-card-status tone-${isAdmin ? "blue" : user?.tone || "green"}`}>
+              {isAdmin ? "Support team" : user?.status}
+            </span>
+          </span>
+          <button type="button" className="icon-btn" aria-label="Log out" onClick={onLogout}>
+            <LogoutIcon size={18} />
+          </button>
+        </div>
+      </aside>
+
+      <main className="main">
+        {isAdmin ? (
+          <AdminPanel />
+        ) : activeTab === "chat" ? (
+          <ChatWindow
+            key={chatKey}
+            sessionId={sessionId}
+            currentUser={currentUser}
+            onMessageSent={() => setTicketRefreshKey((k) => k + 1)}
+          />
+        ) : (
+          <TicketsPanel mode="user" currentUser={currentUser} refreshKey={ticketRefreshKey} />
+        )}
+      </main>
+    </div>
   );
 }
 
