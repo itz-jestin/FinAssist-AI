@@ -22,17 +22,26 @@ from services.router_agent import run_router, ERROR_MSG  # noqa: E402
 
 
 # Keep-alive: Render's free plan sleeps after ~15 min with no requests.
-# Set KEEP_ALIVE_URL to this server's own /health address to ping it on a timer.
-KEEP_ALIVE_URL = os.getenv("KEEP_ALIVE_URL", "").strip()
+# Turn on with KEEP_ALIVE=true. The address is KEEP_ALIVE_URL if set,
+# otherwise Render's own RENDER_EXTERNAL_URL + /health.
+KEEP_ALIVE = os.getenv("KEEP_ALIVE", "false").strip().lower() in ("1", "true", "yes", "on")
 KEEP_ALIVE_MINUTES = int(os.getenv("KEEP_ALIVE_MINUTES", "10"))
 
 
-async def keep_alive_loop():
+def keep_alive_url() -> str:
+    url = os.getenv("KEEP_ALIVE_URL", "").strip()
+    if url:
+        return url
+    base = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    return f"{base}/health" if base else ""
+
+
+async def keep_alive_loop(url: str):
     async with httpx.AsyncClient(timeout=30) as client:
         while True:
             await asyncio.sleep(KEEP_ALIVE_MINUTES * 60)
             try:
-                r = await client.get(KEEP_ALIVE_URL)
+                r = await client.get(url)
                 logger.debug("Keep-alive ping -> %s", r.status_code)
             except Exception as e:
                 logger.warning("Keep-alive ping failed: %s", e)
@@ -44,9 +53,15 @@ async def lifespan(app: FastAPI):
     logger.info("FinAssist API started | database=%s", engine.url.get_backend_name())
 
     task = None
-    if KEEP_ALIVE_URL:
-        task = asyncio.create_task(keep_alive_loop())
-        logger.info("Keep-alive on | every %d min | %s", KEEP_ALIVE_MINUTES, KEEP_ALIVE_URL)
+    if KEEP_ALIVE:
+        url = keep_alive_url()
+        if url:
+            task = asyncio.create_task(keep_alive_loop(url))
+            logger.info("Keep-alive on | every %d min | %s", KEEP_ALIVE_MINUTES, url)
+        else:
+            logger.warning("KEEP_ALIVE=true but no address found: set KEEP_ALIVE_URL")
+    else:
+        logger.info("Keep-alive off")
 
     yield
 
