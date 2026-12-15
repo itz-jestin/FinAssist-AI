@@ -11,6 +11,7 @@ import json
 import time
 import logging
 
+import httpx
 from logging_config import setup_logging
 
 setup_logging()
@@ -20,11 +21,37 @@ from db import SessionLocal, UserSession, ChatMessage, Ticket, init_db, utcnow, 
 from services.router_agent import run_router, ERROR_MSG  # noqa: E402
 
 
+# Keep-alive: Render's free plan sleeps after ~15 min with no requests.
+# Set KEEP_ALIVE_URL to this server's own /health address to ping it on a timer.
+KEEP_ALIVE_URL = os.getenv("KEEP_ALIVE_URL", "").strip()
+KEEP_ALIVE_MINUTES = int(os.getenv("KEEP_ALIVE_MINUTES", "10"))
+
+
+async def keep_alive_loop():
+    async with httpx.AsyncClient(timeout=30) as client:
+        while True:
+            await asyncio.sleep(KEEP_ALIVE_MINUTES * 60)
+            try:
+                r = await client.get(KEEP_ALIVE_URL)
+                logger.debug("Keep-alive ping -> %s", r.status_code)
+            except Exception as e:
+                logger.warning("Keep-alive ping failed: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     logger.info("FinAssist API started | database=%s", engine.url.get_backend_name())
+
+    task = None
+    if KEEP_ALIVE_URL:
+        task = asyncio.create_task(keep_alive_loop())
+        logger.info("Keep-alive on | every %d min | %s", KEEP_ALIVE_MINUTES, KEEP_ALIVE_URL)
+
     yield
+
+    if task:
+        task.cancel()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -186,6 +213,12 @@ def logout_page(data: LogoutRequest):
         db.commit()
     logger.info("Logout | session=%s", short(data.session_id))
     return {"message": "Session removed successfully."}
+
+
+@app.api_route("/health", methods=["GET", "HEAD"])
+def health():
+    """Light check for keep-alive pings and uptime monitors. Does not touch the database."""
+    return {"status": "ok"}
 
 
 @app.post("/hello")

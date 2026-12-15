@@ -5,6 +5,7 @@ pydantic==2.13.4
 
 # AI model calls
 openai==2.46.0
+httpx>=0.28
 python-dotenv==1.2.2
 
 # Database (Neon Postgres)
