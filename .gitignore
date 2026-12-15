@@ -7,3 +7,4 @@ logs/
 data/finassist.db
 data/chat_history.json
 venv-test/
+nltk_data/
