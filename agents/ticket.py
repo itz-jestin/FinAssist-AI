@@ -65,10 +65,12 @@ def escalate_to_human(query, reason, user_id=None, conversation_context=None):
 
 
 def format_conversation_context(messages):
+    """Keep only what the customer and assistant actually said.
+    System prompts and tool results stay out of the ticket."""
     formatted = []
     for m in messages:
         role = m.get("role")
         content = m.get("content")
-        if content:
+        if role in ("user", "assistant") and content:
             formatted.append({"role": role, "message": content})
     return formatted

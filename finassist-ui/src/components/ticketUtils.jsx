@@ -68,6 +68,7 @@ export function Conversation({ context, showInternal = false }) {
   const visible = (context || []).filter((m) => {
     if (!m.message || !m.message.trim()) return false;
     if (m.role === "user" || m.role === "assistant") return true;
+    if (m.role === "system") return false;
     return showInternal;
   });
 
